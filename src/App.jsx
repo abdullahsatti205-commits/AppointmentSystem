@@ -334,9 +334,25 @@ function App() {
     ? firestoreSlots
     : appointments.filter((item) => ['Pending', 'Confirmed'].includes(item.status)).map(({ doctorId, date, time }) => ({ doctorId, date, time }))
 
+  if (import.meta.env.PROD && !firebaseConfigured) {
+    return (
+      <main className="grid min-h-screen place-items-center bg-[#f2f6f3] px-5 text-[#1b3326]">
+        <section className="max-w-lg rounded-2xl border border-[#dce9df] bg-white p-8 shadow-sm">
+          <div className="mb-3 inline-flex items-center gap-2 rounded-full bg-[#fff4df] px-3 py-1.5 text-xs font-semibold text-[#805a13]">
+            <ShieldCheck size={14} /> Firebase setup required
+          </div>
+          <h1 className="text-2xl font-bold tracking-tight">Clinic sign-in is unavailable.</h1>
+          <p className="mt-3 text-sm leading-6 text-[#6e7d73]">
+            This production build is missing Firebase web configuration. Add the required VITE_FIREBASE_* values to the deployment environment and publish a new build. Demo patient accounts are available only during local development.
+          </p>
+        </section>
+      </main>
+    )
+  }
+
   if (!user) return publicPage === 'home'
     ? <HomePage onLogin={() => { setLoginError(''); setStartSignup(false); setPublicPage('login') }} onSignup={() => { setLoginError(''); setStartSignup(true); setPublicPage('login') }} />
-    : <LoginScreen onLogin={handleLogin} busy={busy} error={loginError} initialSignup={startSignup} onBack={() => setPublicPage('home')} />
+    : <LoginScreen onLogin={handleLogin} busy={busy} error={loginError} initialSignup={startSignup} demoMode={!firebaseConfigured} onBack={() => setPublicPage('home')} />
 
   const nav = navigationForRole(user.role)
   const pendingCount = notificationCountForUser(appointments, user.role, userAppointments)

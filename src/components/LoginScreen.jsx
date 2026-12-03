@@ -10,7 +10,7 @@ const accountTypes = [
   { id: 'receptionist', label: 'Receptionist', icon: UsersRound, detail: 'Coordinate clinic visits' },
 ]
 
-export function LoginScreen({ onLogin, busy, error, onBack, initialSignup = false }) {
+export function LoginScreen({ onLogin, busy, error, onBack, initialSignup = false, demoMode = false }) {
   const [role, setRole] = useState('patient')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
@@ -55,6 +55,12 @@ export function LoginScreen({ onLogin, busy, error, onBack, initialSignup = fals
               {createAccount ? 'Create a patient account to request appointments and keep your visits organized.' : 'Sign in to open your CareFlow workspace and continue where you left off.'}
             </p>
           </div>
+
+          {demoMode && (
+            <p role="status" className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-xs leading-5 text-amber-900">
+              Demo mode is active because Firebase is not configured. Patient demo data stays in this browser; doctor and receptionist sign-in require Firebase.
+            </p>
+          )}
 
           {!createAccount && (
             <div className="mb-5 grid grid-cols-3 gap-2 rounded-2xl border border-[#e1e9e3] bg-white p-1.5" role="group" aria-label="Choose account type">

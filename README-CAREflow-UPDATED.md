@@ -50,6 +50,11 @@ The existing `firestore.rules` file is retained. Review and publish it in Fireba
 - Choose Patient, Doctor, or Receptionist before signing in; the selected role is checked against the Firestore profile.
 - Public signup is available only for patients. Staff accounts must be provisioned by an administrator.
 - If the selected role does not match the stored account role, the app signs out and shows a clear message.
+- Without Firebase configuration, only local development uses patient demo mode; the login screen labels this mode clearly. Production builds without Firebase configuration stop at a setup message instead of silently accepting demo accounts.
+
+## GitHub and deployment
+- GitHub Actions checks tests, lint, and the production build on pushes and pull requests.
+- Netlify deploys commits from its connected GitHub repository. Set `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, and `VITE_FIREBASE_APP_ID` in the Netlify build environment; never put Firebase Admin credentials or staff passwords in `VITE_` variables.
 
 
 ## Reliability and validation updates
