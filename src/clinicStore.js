@@ -11,6 +11,7 @@ import {
 } from 'firebase/firestore'
 import { db } from './firebase'
 import { assertSlotAvailable } from './bookingRules'
+import { mergeDoctorProfile } from './utils/doctorProfiles'
 
 export const defaultDoctors = [
   {
@@ -122,12 +123,7 @@ export function watchClinic(user, setDoctors, setAppointments, setSlots, onError
   let slotsLoaded = false
   const stopDoctors = onSnapshot(doctorsCollection(), (snapshot) => {
     const storedDoctors = new Map(snapshot.docs.map((item) => [item.id, item.data()]))
-    setDoctors(defaultDoctors.map((doctor) => ({
-      ...doctor,
-      ...storedDoctors.get(doctor.id),
-      id: doctor.id,
-      schedule: storedDoctors.get(doctor.id)?.schedule || doctor.schedule,
-    })))
+    setDoctors(defaultDoctors.map((doctor) => mergeDoctorProfile(doctor, storedDoctors.get(doctor.id))))
     doctorsLoaded = true
     if (doctorsLoaded && appointmentsLoaded && slotsLoaded) onError(null)
   }, onError)
@@ -157,7 +153,7 @@ export function watchClinic(user, setDoctors, setAppointments, setSlots, onError
   }
 }
 
-export async function seedDoctorProfiles() {
+export async function seedDoctorProfiles(seedDemoSchedule = false) {
   if (!db) return
   const snapshot = await getDocs(doctorsCollection())
   const existingIds = new Set(snapshot.docs.map((item) => item.id))
@@ -167,7 +163,12 @@ export async function seedDoctorProfiles() {
   const batch = writeBatch(db)
   const now = new Date().toISOString()
   missingProfiles.forEach((doctor) => {
-    batch.set(doctorRef(doctor.id), { ...doctor, createdAt: now, updatedAt: now })
+    batch.set(doctorRef(doctor.id), {
+      ...doctor,
+      schedule: seedDemoSchedule ? doctor.schedule : null,
+      createdAt: now,
+      updatedAt: now,
+    })
   })
   await batch.commit()
 }
@@ -208,7 +209,7 @@ export async function createBooking(booking) {
       transaction.get(doctorSlot),
       transaction.get(patientSlot),
     ])
-    const doctor = doctorSnapshot.exists() ? doctorSnapshot.data() : defaultDoctors.find((item) => item.id === booking.doctorId)
+    const doctor = doctorSnapshot.exists() ? doctorSnapshot.data() : null
     if (!doctor?.schedule) throw new Error('Doctor has not set working hours yet.')
     assertSlotAvailable(booking, doctor, [])
     if (doctorSlotSnapshot.exists()) {

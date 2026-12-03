@@ -20,6 +20,7 @@ import {
   notificationCountForUser,
   visibleAppointmentsForUser,
 } from './utils/appConditions'
+import { mergeDoctorProfile } from './utils/doctorProfiles'
 import {
   CalendarDays,
   CheckCircle2,
@@ -58,7 +59,7 @@ function App() {
   const [user, setUser] = useState(() => firebaseConfigured ? null : readLocal('careflow-session', null))
   const [authReady, setAuthReady] = useState(!firebaseConfigured)
   const [doctors, setDoctors] = useState(() => {
-    if (firebaseConfigured) return defaultDoctors
+    if (firebaseConfigured) return defaultDoctors.map((doctor) => mergeDoctorProfile(doctor, null))
     const storedDoctors = readLocal('careflow-doctors', [])
     const byId = new Map(storedDoctors.map((doctor) => [doctor.id, doctor]))
     return defaultDoctors.map((doctor) => {
@@ -152,7 +153,7 @@ function App() {
   useEffect(() => {
     if (!firebaseConfigured || user?.role !== 'receptionist') return
     const seedClinic = async () => {
-      await seedDoctorProfiles()
+      await seedDoctorProfiles(seedDemoData)
       if (seedDemoData) await seedDemoAppointments()
     }
     seedClinic().catch(() => {

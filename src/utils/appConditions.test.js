@@ -11,6 +11,7 @@ import {
   visibleAppointmentsForUser,
 } from './appConditions.js'
 import { restoreSavedArray } from './clinicUi.js'
+import { mergeDoctorProfile } from './doctorProfiles.js'
 
 const appointments = [
   { id: 'later', patientEmail: 'patient@example.com', doctorId: 'doctor-1', patientName: 'Sam', doctorName: 'Dr One', status: 'Confirmed', date: '2026-12-02', time: '10:00' },
@@ -58,4 +59,14 @@ test('private page availability follows the signed-in role', () => {
 test('an intentionally empty saved appointment list stays empty after reload', () => {
   assert.deepEqual(restoreSavedArray([], ['demo-appointment']), [])
   assert.deepEqual(restoreSavedArray(null, ['demo-appointment']), ['demo-appointment'])
+})
+
+test('Firestore doctor profiles stay unpublished until a schedule is stored', () => {
+  const defaultProfile = { id: 'doctor-1', name: 'Dr One', schedule: { days: [0, 1, 2, 3, 4, 5, 6], start: '09:00', end: '17:00' } }
+  assert.equal(mergeDoctorProfile(defaultProfile, null).schedule, null)
+  assert.equal(mergeDoctorProfile(defaultProfile, { schedule: null }).schedule, null)
+  assert.deepEqual(
+    mergeDoctorProfile(defaultProfile, { schedule: { days: [1, 2, 3, 4, 5], start: '10:00', end: '16:00' } }).schedule,
+    { days: [1, 2, 3, 4, 5], start: '10:00', end: '16:00' },
+  )
 })
