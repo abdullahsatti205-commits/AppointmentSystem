@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none">
+  <style>
+    .careflow-pulse {
+      stroke-dasharray: 100;
+      stroke-dashoffset: 100;
+      animation: careflow-draw 850ms cubic-bezier(0.22, 1, 0.36, 1) 120ms forwards;
+    }
+    @keyframes careflow-draw {
+      to { stroke-dashoffset: 0; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .careflow-pulse { animation: none; stroke-dashoffset: 0; }
+    }
+  </style>
+  <rect x="1" y="1" width="46" height="46" rx="15" fill="#246B4A"/>
+  <path class="careflow-pulse" d="M7.5 24h8l4.25-9 7 19 5.25-13 3 3h5.5" stroke="#F7FCF8" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="40.5" cy="24" r="1.5" fill="#A9D7B8"/>
+</svg>

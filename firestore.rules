@@ -1,0 +1,186 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function profile() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isReceptionist() {
+      return signedIn() && profile().role == 'receptionist';
+    }
+
+    function isPatient() {
+      return signedIn() && profile().role == 'patient';
+    }
+
+    function ownsDoctor(doctorId) {
+      return signedIn() && profile().role == 'doctor' && profile().doctorId == doctorId;
+    }
+
+    function ownsPatient(email) {
+      return signedIn() && request.auth.token.email == email;
+    }
+
+    function quarterHour(time) {
+      return time is string && time.matches('^([01][0-9]|2[0-3]):(00|15|30|45)$');
+    }
+
+    function validSchedule(schedule) {
+      return schedule is map
+        && schedule.days is list
+        && schedule.days.size() > 0
+        && quarterHour(schedule.start)
+        && quarterHour(schedule.end)
+        && schedule.start < schedule.end;
+    }
+
+    function validDoctorProfile(data) {
+      return data.id is string
+        && data.name is string
+        && data.specialty is string
+        && data.experience is string
+        && data.focus is string
+        && data.bio is string
+        && data.image is string
+        && data.color is string
+        && (data.schedule == null || validSchedule(data.schedule));
+    }
+
+    function bookingPath(bookingId) {
+      return /databases/$(database)/documents/appointments/$(bookingId);
+    }
+
+    function doctorSlotPath(doctorId, date, time) {
+      return /databases/$(database)/documents/appointmentSlots/$(doctorId + '_' + date + '_' + time);
+    }
+
+    function patientSlotPath(email, date, time) {
+      return /databases/$(database)/documents/patientSlotLocks/$(email + '_' + date + '_' + time);
+    }
+
+    match /users/{userId} {
+      allow create: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.role == 'patient';
+      allow read: if signedIn() && (request.auth.uid == userId || isReceptionist());
+      allow update: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name']);
+      allow delete: if false;
+    }
+
+    match /doctors/{doctorId} {
+      allow read: if signedIn();
+      allow create: if (ownsDoctor(doctorId) || isReceptionist())
+        && request.resource.data.id == doctorId
+        && validDoctorProfile(request.resource.data);
+      allow update: if ownsDoctor(doctorId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['schedule'])
+        && validSchedule(request.resource.data.schedule);
+      allow delete: if false;
+    }
+
+    match /appointments/{appointmentId} {
+      allow read: if isReceptionist()
+        || ownsDoctor(resource.data.doctorId)
+        || ownsPatient(resource.data.patientEmail);
+      allow create: if signedIn()
+        && request.resource.data.status == 'Pending'
+        && request.resource.data.duration == 15
+        && request.resource.data.date is string
+        && request.resource.data.time is string
+        && (
+          (isPatient() && ownsPatient(request.resource.data.patientEmail))
+          || isReceptionist()
+        )
+        && existsAfter(doctorSlotPath(
+          request.resource.data.doctorId,
+          request.resource.data.date,
+          request.resource.data.time
+        ))
+        && getAfter(doctorSlotPath(
+          request.resource.data.doctorId,
+          request.resource.data.date,
+          request.resource.data.time
+        )).data.bookingId == appointmentId
+        && existsAfter(patientSlotPath(
+          request.resource.data.patientEmail,
+          request.resource.data.date,
+          request.resource.data.time
+        ))
+        && getAfter(patientSlotPath(
+          request.resource.data.patientEmail,
+          request.resource.data.date,
+          request.resource.data.time
+        )).data.bookingId == appointmentId;
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && request.resource.data.updatedAt is string
+        && (
+          (
+            isReceptionist()
+            && (
+              (resource.data.status == 'Pending' && request.resource.data.status in ['Confirmed', 'Declined'])
+              || (resource.data.status == 'Confirmed' && request.resource.data.status == 'Cancelled')
+            )
+          )
+          || (
+            ownsPatient(resource.data.patientEmail)
+            && resource.data.status in ['Pending', 'Confirmed']
+            && request.resource.data.status == 'Cancelled'
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /appointmentSlots/{slotId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && slotId == request.resource.data.doctorId + '_' + request.resource.data.date + '_' + request.resource.data.time
+        && get(/databases/$(database)/documents/doctors/$(request.resource.data.doctorId)).data.schedule is map
+        && quarterHour(request.resource.data.time)
+        && request.resource.data.time >= get(/databases/$(database)/documents/doctors/$(request.resource.data.doctorId)).data.schedule.start
+        && request.resource.data.time < get(/databases/$(database)/documents/doctors/$(request.resource.data.doctorId)).data.schedule.end
+        && getAfter(bookingPath(request.resource.data.bookingId)).data.status == 'Pending'
+        && getAfter(bookingPath(request.resource.data.bookingId)).data.doctorId == request.resource.data.doctorId
+        && getAfter(bookingPath(request.resource.data.bookingId)).data.date == request.resource.data.date
+        && getAfter(bookingPath(request.resource.data.bookingId)).data.time == request.resource.data.time
+        && (
+          isReceptionist()
+          || ownsPatient(getAfter(bookingPath(request.resource.data.bookingId)).data.patientEmail)
+        );
+      allow delete: if signedIn()
+        && getAfter(bookingPath(resource.data.bookingId)).data.status in ['Cancelled', 'Declined']
+        && (
+          isReceptionist()
+          || ownsPatient(getAfter(bookingPath(resource.data.bookingId)).data.patientEmail)
+        );
+      allow update: if false;
+    }
+
+    match /patientSlotLocks/{slotId} {
+      allow read: if isReceptionist() || ownsPatient(resource.data.patientEmail);
+      allow create: if signedIn()
+        && slotId == request.resource.data.patientEmail + '_' + request.resource.data.date + '_' + request.resource.data.time
+        && getAfter(bookingPath(request.resource.data.bookingId)).data.status == 'Pending'
+        && getAfter(bookingPath(request.resource.data.bookingId)).data.patientEmail == request.resource.data.patientEmail
+        && getAfter(bookingPath(request.resource.data.bookingId)).data.date == request.resource.data.date
+        && getAfter(bookingPath(request.resource.data.bookingId)).data.time == request.resource.data.time
+        && (
+          isReceptionist()
+          || ownsPatient(request.resource.data.patientEmail)
+        );
+      allow delete: if signedIn()
+        && getAfter(bookingPath(resource.data.bookingId)).data.status in ['Cancelled', 'Declined']
+        && (
+          isReceptionist()
+          || ownsPatient(resource.data.patientEmail)
+        );
+      allow update: if false;
+    }
+  }
+}
