@@ -49,3 +49,22 @@ export function isAppointmentListPage(role, page) {
     (role === 'doctor' && page === 'appointments') ||
     (role === 'receptionist' && page === 'requests')
 }
+
+export function appPageFromPath(pathname) {
+  const [page = 'home', profileDoctorId] = pathname.split('/').filter(Boolean)
+  return {
+    page,
+    profileDoctorId: page === 'doctors' ? profileDoctorId || null : null,
+  }
+}
+
+export function appPathForPage(page, profileDoctorId) {
+  if (page === 'home') return '/'
+  if (page === 'login' || page === 'signup') return `/${page}`
+  if (page === 'doctors' && profileDoctorId) return `/doctors/${encodeURIComponent(profileDoctorId)}`
+  return `/${page}`
+}
+
+export function isPageAvailableForRole(role, page) {
+  return page === 'settings' || navigationForRole(role).some((item) => item.id === page)
+}

@@ -9,6 +9,7 @@ export function Header({ user, onSignOut, onNavigate, activePage, notifications,
     appointments: 'Appointments',
     schedule: 'Working hours',
     requests: 'Appointment requests',
+    settings: 'Settings',
   }
   return (
     <header className="sticky top-0 z-30 flex min-h-[76px] items-center justify-between border-b border-[#dde6e0] bg-[#f8faf8]/95 px-4 shadow-[0_4px_18px_rgba(29,70,48,.025)] backdrop-blur-sm sm:px-7 lg:px-9">

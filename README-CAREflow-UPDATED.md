@@ -59,6 +59,8 @@ The existing `firestore.rules` file is retained. Review and publish it in Fireba
 
 ## Reliability and validation updates
 - The public Home page now has responsive desktop/mobile navigation and dedicated Services, How it works, For clinics, and Contact sections.
+- Dashboard sections, sign-in, signup, settings, and doctor profiles use same-tab URLs, so navigation, browser back/forward, and page refresh restore the selected page.
+- Demo-mode appointments and schedules persist in browser storage, including an intentionally empty appointment list. Firebase uses its persistent browser cache to retain previously synced records across reloads; new Firebase changes still require a working connection.
 - Firebase sessions do not initialize from the browser's demo-mode local session.
 - Authentication validates the stored clinic role and requires doctor accounts to be assigned a `doctorId`.
 - Appointment validation rejects impossible calendar dates, malformed clock times, invalid working-hour schedules, and non-15-minute booking intervals.

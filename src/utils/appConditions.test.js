@@ -2,11 +2,15 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   appointmentsForUser,
+  appPageFromPath,
+  appPathForPage,
+  isPageAvailableForRole,
   isAppointmentListPage,
   navigationForRole,
   notificationCountForUser,
   visibleAppointmentsForUser,
 } from './appConditions.js'
+import { restoreSavedArray } from './clinicUi.js'
 
 const appointments = [
   { id: 'later', patientEmail: 'patient@example.com', doctorId: 'doctor-1', patientName: 'Sam', doctorName: 'Dr One', status: 'Confirmed', date: '2026-12-02', time: '10:00' },
@@ -35,4 +39,23 @@ test('appointment list route is limited to role-specific pages', () => {
   assert.equal(isAppointmentListPage('receptionist', 'requests'), true)
   assert.equal(isAppointmentListPage('doctor', 'requests'), false)
   assert.equal(appointmentsForUser(appointments, { role: 'doctor' }, 'doctor-1').length, 2)
+})
+
+test('page paths can be restored directly, including doctor profiles', () => {
+  assert.deepEqual(appPageFromPath('/settings'), { page: 'settings', profileDoctorId: null })
+  assert.deepEqual(appPageFromPath('/doctors/james-wilson'), { page: 'doctors', profileDoctorId: 'james-wilson' })
+  assert.equal(appPathForPage('doctors', 'james-wilson'), '/doctors/james-wilson')
+  assert.equal(appPathForPage('home'), '/')
+})
+
+test('private page availability follows the signed-in role', () => {
+  assert.equal(isPageAvailableForRole('patient', 'doctors'), true)
+  assert.equal(isPageAvailableForRole('doctor', 'schedule'), true)
+  assert.equal(isPageAvailableForRole('doctor', 'doctors'), false)
+  assert.equal(isPageAvailableForRole('receptionist', 'settings'), true)
+})
+
+test('an intentionally empty saved appointment list stays empty after reload', () => {
+  assert.deepEqual(restoreSavedArray([], ['demo-appointment']), [])
+  assert.deepEqual(restoreSavedArray(null, ['demo-appointment']), ['demo-appointment'])
 })

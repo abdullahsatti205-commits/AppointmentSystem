@@ -10,7 +10,7 @@ const accountTypes = [
   { id: 'receptionist', label: 'Receptionist', icon: UsersRound, detail: 'Coordinate clinic visits' },
 ]
 
-export function LoginScreen({ onLogin, busy, error, onBack, initialSignup = false, demoMode = false }) {
+export function LoginScreen({ onLogin, busy, error, onBack, onSignupChange, initialSignup = false, demoMode = false }) {
   const [role, setRole] = useState('patient')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
@@ -110,7 +110,7 @@ export function LoginScreen({ onLogin, busy, error, onBack, initialSignup = fals
           {role === 'patient' ? (
             <p className="mt-6 text-center text-sm text-[#77847c]">
               {createAccount ? 'Already have an account?' : 'New to CareFlow?'}{' '}
-              <button type="button" onClick={() => { setCreateAccount((value) => !value); setName('') }} className="font-bold text-[#216a48] hover:underline">
+              <button type="button" onClick={() => { const nextValue = !createAccount; setCreateAccount(nextValue); setName(''); onSignupChange?.(nextValue) }} className="font-bold text-[#216a48] hover:underline">
                 {createAccount ? 'Sign in' : 'Create patient account'}
               </button>
             </p>

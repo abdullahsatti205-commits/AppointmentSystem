@@ -32,6 +32,10 @@ export function readLocal(key, fallback) {
   }
 }
 
+export function restoreSavedArray(saved, fallback) {
+  return Array.isArray(saved) ? saved : fallback
+}
+
 export function clockLabel(value) {
   const [hours, minutes] = value.split(':').map(Number)
   const date = new Date()

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 
 import { Avatar, CareFlowMark } from './components'
 import { AppointmentItem } from './components/AppointmentItem'
@@ -8,9 +9,12 @@ import { DoctorProfile } from './components/DoctorProfile'
 import { Header } from './components/Header'
 import { LoginScreen } from './components/LoginScreen'
 import { ScheduleEditor } from './components/ScheduleEditor'
-import { clockLabel, dateLabel, landingPage, localDate, readLocal } from './utils/clinicUi'
+import { clockLabel, dateLabel, landingPage, localDate, readLocal, restoreSavedArray } from './utils/clinicUi'
 import {
   appointmentsForUser,
+  appPageFromPath,
+  appPathForPage,
+  isPageAvailableForRole,
   isAppointmentListPage,
   navigationForRole,
   notificationCountForUser,
@@ -45,9 +49,16 @@ import {
 } from './clinicStore'
 
 function App() {
+  const location = useLocation()
+  const navigate = useNavigate()
+  const route = appPageFromPath(location.pathname)
+  const activePage = route.page
+  const selectedProfileDoctorId = route.profileDoctorId
   const authActionInProgress = useRef(false)
   const [user, setUser] = useState(() => firebaseConfigured ? null : readLocal('careflow-session', null))
+  const [authReady, setAuthReady] = useState(!firebaseConfigured)
   const [doctors, setDoctors] = useState(() => {
+    if (firebaseConfigured) return defaultDoctors
     const storedDoctors = readLocal('careflow-doctors', [])
     const byId = new Map(storedDoctors.map((doctor) => [doctor.id, doctor]))
     return defaultDoctors.map((doctor) => {
@@ -57,31 +68,35 @@ function App() {
   })
   const [appointments, setAppointments] = useState(() => {
     const stored = readLocal('careflow-appointments', null)
-    return Array.isArray(stored) && stored.length ? stored : defaultAppointments
+    if (firebaseConfigured) return []
+    return restoreSavedArray(stored, defaultAppointments)
   })
   const [firestoreSlots, setFirestoreSlots] = useState([])
   const [clinicReady, setClinicReady] = useState(!firebaseConfigured)
-  const [activePage, setActivePage] = useState('overview')
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [selectedDoctor, setSelectedDoctor] = useState(null)
-  const [selectedProfileDoctorId, setSelectedProfileDoctorId] = useState(null)
   const [bookingError, setBookingError] = useState('')
   const [actionError, setActionError] = useState('')
   const [toast, setToast] = useState('')
   const [busy, setBusy] = useState(false)
   const [loginError, setLoginError] = useState('')
   const [query, setQuery] = useState('')
-  const [publicPage, setPublicPage] = useState('home')
-  const [startSignup, setStartSignup] = useState(false)
+  const navigateToPage = useCallback((page, profileDoctorId, replace = false) => {
+    navigate(appPathForPage(page, profileDoctorId), { replace })
+  }, [navigate])
 
   useEffect(() => {
     if (!firebaseConfigured) return undefined
     return onAuthStateChanged(auth, async (firebaseUser) => {
       if (!firebaseUser) {
         setUser(null)
+        setAuthReady(true)
         return
       }
-      if (authActionInProgress.current) return
+      if (authActionInProgress.current) {
+        setAuthReady(true)
+        return
+      }
       try {
         const profile = await getDoc(doc(db, 'users', firebaseUser.uid))
         if (!profile.exists()) {
@@ -102,12 +117,24 @@ function App() {
         }
         setClinicReady(false)
         setUser({ ...profileData, uid: firebaseUser.uid, email: firebaseUser.email })
-        setActivePage(landingPage(profileData.role))
       } catch {
         setLoginError('Could not load your account. Check the Firebase connection and try again.')
+      } finally {
+        setAuthReady(true)
       }
     })
   }, [])
+
+  useEffect(() => {
+    if (!authReady) return
+    if (!user) {
+      if (!['home', 'login', 'signup'].includes(activePage)) navigateToPage('home', undefined, true)
+      return
+    }
+    if (['home', 'login', 'signup'].includes(activePage) || !isPageAvailableForRole(user.role, activePage)) {
+      navigateToPage(landingPage(user.role), undefined, true)
+    }
+  }, [activePage, authReady, navigateToPage, user])
 
   useEffect(() => {
     if (!firebaseConfigured || !user) return undefined
@@ -195,8 +222,8 @@ function App() {
         activeRole = demoUser.role
       }
       if (firebaseConfigured) setClinicReady(false)
-      setActivePage(landingPage(activeRole))
-      setPublicPage('home')
+      setAuthReady(true)
+      navigateToPage(landingPage(activeRole))
     } catch (error) {
       if (firebaseConfigured && auth.currentUser) {
         try { await signOut(auth) } catch { /* Keep the original sign-in error visible. */ }
@@ -250,8 +277,7 @@ function App() {
     setActionError('')
     setToast('')
     setQuery('')
-    setPublicPage('home')
-    setActivePage('overview')
+    navigateToPage('home')
   }
 
   const submitBooking = async ({ doctor, date, time, reason, patientName, patientEmail }) => {
@@ -350,9 +376,9 @@ function App() {
     )
   }
 
-  if (!user) return publicPage === 'home'
-    ? <HomePage onLogin={() => { setLoginError(''); setStartSignup(false); setPublicPage('login') }} onSignup={() => { setLoginError(''); setStartSignup(true); setPublicPage('login') }} />
-    : <LoginScreen onLogin={handleLogin} busy={busy} error={loginError} initialSignup={startSignup} demoMode={!firebaseConfigured} onBack={() => setPublicPage('home')} />
+  if (!user) return activePage === 'home'
+    ? <HomePage onLogin={() => { setLoginError(''); navigateToPage('login') }} onSignup={() => { setLoginError(''); navigateToPage('signup') }} />
+    : <LoginScreen onLogin={handleLogin} busy={busy} error={loginError} initialSignup={activePage === 'signup'} demoMode={!firebaseConfigured} onBack={() => navigateToPage('home')} onSignupChange={(isSignup) => navigateToPage(isSignup ? 'signup' : 'login')} />
 
   const nav = navigationForRole(user.role)
   const pendingCount = notificationCountForUser(appointments, user.role, userAppointments)
@@ -373,7 +399,7 @@ function App() {
         <nav className="mt-6 flex-1 px-3">
           <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.14em] text-[#89958d]">Workspace</p>
           {[...nav, { id: 'settings', label: 'Settings', icon: ShieldCheck }].map(({ id, label, icon: Icon }) => (
-            <button key={id} onClick={() => { setActivePage(id); setSelectedProfileDoctorId(null); setMobileNavOpen(false); setActionError('') }} className={`mb-1 flex h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${activePage === id ? 'bg-[#e7f1ea] text-[#216846]' : 'text-[#66756c] hover:bg-[#f1f5f2]'}`}>
+            <button key={id} onClick={() => { navigateToPage(id); setMobileNavOpen(false); setActionError('') }} className={`mb-1 flex h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${activePage === id ? 'bg-[#e7f1ea] text-[#216846]' : 'text-[#66756c] hover:bg-[#f1f5f2]'}`}>
               <Icon size={17} />{label}
               {id === 'requests' && pendingCount > 0 && <span className="ml-auto rounded-full bg-[#dfede4] px-2 py-0.5 text-[10px] font-bold text-[#216846]">{pendingCount}</span>}
             </button>
@@ -386,7 +412,7 @@ function App() {
       </aside>
 
       <main className="lg:pl-[248px]">
-        <Header user={user} onSignOut={handleSignOut} onNavigate={(page) => { setSelectedProfileDoctorId(null); setActivePage(page) }} activePage={selectedProfileDoctor ? 'doctorProfile' : activePage} notifications={pendingCount} setMobileNavOpen={setMobileNavOpen} />
+        <Header user={user} onSignOut={handleSignOut} onNavigate={navigateToPage} activePage={selectedProfileDoctor ? 'doctorProfile' : activePage} notifications={pendingCount} setMobileNavOpen={setMobileNavOpen} />
         <div className="mx-auto max-w-[1360px] px-4 py-6 sm:px-7 sm:py-8 lg:px-9">
           {toast && (
             <div role="status" className="careflow-toast mb-5 flex items-start gap-3 rounded-xl border border-[#cfe2d5] bg-[#edf6ef] p-4 text-sm leading-5 text-[#2b6041]">
@@ -403,7 +429,7 @@ function App() {
                 <Card className="rounded-2xl border-[#e0e8e2] shadow-none"><CardContent className="p-5"><p className="text-sm font-semibold text-[#77847c]">Confirmed visits</p><p className="mt-2 text-3xl font-bold">{userAppointments.filter(item => item.status === 'Confirmed').length}</p><p className="mt-1 text-xs text-[#8a968e]">Current appointment records</p></CardContent></Card>
                 <Card className="rounded-2xl border-[#e0e8e2] shadow-none"><CardContent className="p-5"><p className="text-sm font-semibold text-[#77847c]">Available doctors</p><p className="mt-2 text-3xl font-bold">{doctors.length}</p><p className="mt-1 text-xs text-[#8a968e]">Clinic care team</p></CardContent></Card>
               </div>
-              <div className="mt-6 flex flex-wrap gap-3">{user.role === 'patient' && <Button onClick={() => setActivePage('doctors')} className="rounded-xl bg-[#246b4a] hover:bg-[#195739]">Find a doctor</Button>}{user.role === 'doctor' && <Button onClick={() => setActivePage('schedule')} className="rounded-xl bg-[#246b4a] hover:bg-[#195739]">Manage working hours</Button>}{user.role === 'receptionist' && <Button onClick={() => setActivePage('requests')} className="rounded-xl bg-[#246b4a] hover:bg-[#195739]">Review requests</Button>}<Button variant="outline" onClick={() => setActivePage('settings')} className="rounded-xl">Account settings</Button></div>
+              <div className="mt-6 flex flex-wrap gap-3">{user.role === 'patient' && <Button onClick={() => navigateToPage('doctors')} className="rounded-xl bg-[#246b4a] hover:bg-[#195739]">Find a doctor</Button>}{user.role === 'doctor' && <Button onClick={() => navigateToPage('schedule')} className="rounded-xl bg-[#246b4a] hover:bg-[#195739]">Manage working hours</Button>}{user.role === 'receptionist' && <Button onClick={() => navigateToPage('requests')} className="rounded-xl bg-[#246b4a] hover:bg-[#195739]">Review requests</Button>}<Button variant="outline" onClick={() => navigateToPage('settings')} className="rounded-xl">Account settings</Button></div>
             </section>
           )}
 
@@ -414,7 +440,7 @@ function App() {
                   doctor={selectedProfileDoctor}
                   role={user.role}
                   disabled={busy}
-                  onBack={() => setSelectedProfileDoctorId(null)}
+                  onBack={() => navigateToPage('doctors')}
                   onBook={(item) => { setBookingError(''); setSelectedDoctor(item) }}
                 />
               ) : (
@@ -424,7 +450,7 @@ function App() {
                     <div className="flex items-center gap-2 rounded-lg bg-white px-3 py-2 text-xs font-semibold text-[#5c7264] ring-1 ring-[#e0e8e2]"><ShieldCheck size={15} className="text-[#37825a]" />Clinic confirmation required</div>
                   </div>
                   <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                    {doctors.map((doctor) => <DoctorCard key={doctor.id} doctor={doctor} disabled={busy} onView={(item) => setSelectedProfileDoctorId(item.id)} onBook={(item) => { setBookingError(''); setSelectedDoctor(item) }} />)}
+                    {doctors.map((doctor) => <DoctorCard key={doctor.id} doctor={doctor} disabled={busy} onView={(item) => navigateToPage('doctors', item.id)} onBook={(item) => { setBookingError(''); setSelectedDoctor(item) }} />)}
                   </div>
                 </>
               )}
@@ -465,7 +491,7 @@ function App() {
                   {doctors.map((doctor) => <div key={doctor.id} className="flex items-center gap-3 rounded-xl bg-[#f5f8f6] p-3"><Avatar doctor={doctor} className="h-10 w-10" /><div className="min-w-0"><p className="truncate text-sm font-bold">{doctor.name}</p><p className={`mt-0.5 text-xs ${doctor.schedule ? 'text-emerald-700' : 'text-amber-800'}`}>{doctor.schedule ? `${doctor.schedule.days.length} days · ${clockLabel(doctor.schedule.start)}–${clockLabel(doctor.schedule.end)}` : 'Hours not set'}</p></div></div>)}
                 </CardContent>
               </Card>
-              <Button onClick={() => setActivePage('requests')} className="mt-5 rounded-xl bg-[#246b4a] hover:bg-[#195739]">Review appointment requests</Button>
+              <Button onClick={() => navigateToPage('requests')} className="mt-5 rounded-xl bg-[#246b4a] hover:bg-[#195739]">Review appointment requests</Button>
             </>
           )}
 
@@ -476,13 +502,13 @@ function App() {
                   doctor={selectedProfileDoctor}
                   role={user.role}
                   disabled={busy}
-                  onBack={() => setSelectedProfileDoctorId(null)}
+                  onBack={() => navigateToPage('doctors')}
                   onBook={(item) => { setBookingError(''); setSelectedDoctor(item) }}
                 />
               ) : (
                 <>
                   <div className="mb-6"><h2 className="text-2xl font-bold tracking-[-0.035em]">Doctor working hours</h2><p className="mt-1.5 text-sm text-[#718077]">The doctor must publish hours before the reception team can confirm a request.</p></div>
-                  <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{doctors.map((doctor) => <DoctorCard key={doctor.id} doctor={doctor} role={user.role} disabled={busy} onView={(item) => setSelectedProfileDoctorId(item.id)} onBook={(item) => { setBookingError(''); setSelectedDoctor(item) }} />)}</div>
+                  <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{doctors.map((doctor) => <DoctorCard key={doctor.id} doctor={doctor} role={user.role} disabled={busy} onView={(item) => navigateToPage('doctors', item.id)} onBook={(item) => { setBookingError(''); setSelectedDoctor(item) }} />)}</div>
                 </>
               )}
             </>
@@ -500,7 +526,7 @@ function App() {
                 <CardContent className="p-0">
                   {visibleAppointments.length ? visibleAppointments.map((item) => (
                     <AppointmentItem key={item.id} appointment={item} doctor={doctors.find((doctor) => doctor.id === item.doctorId)} role={user.role} onStatus={handleAppointmentStatus} />
-                  )) : <div className="px-5 py-14 text-center"><div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-[#edf3ef] text-[#518166]"><CalendarDays size={21} /></div><h3 className="mt-3 font-bold">{user.role === 'receptionist' ? 'No appointment requests yet' : 'No appointments yet'}</h3><p className="mx-auto mt-1 max-w-md text-sm leading-6 text-[#77847c]">{user.role === 'patient' ? 'Choose a doctor and request an available 15-minute slot. Your clinic will confirm it here.' : 'New patient requests will appear here as soon as they are submitted.'}</p>{user.role === 'patient' && <Button onClick={() => setActivePage('doctors')} className="mt-4 rounded-xl bg-[#246b4a] hover:bg-[#195739]">Find a doctor</Button>}</div>}
+                  )) : <div className="px-5 py-14 text-center"><div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-[#edf3ef] text-[#518166]"><CalendarDays size={21} /></div><h3 className="mt-3 font-bold">{user.role === 'receptionist' ? 'No appointment requests yet' : 'No appointments yet'}</h3><p className="mx-auto mt-1 max-w-md text-sm leading-6 text-[#77847c]">{user.role === 'patient' ? 'Choose a doctor and request an available 15-minute slot. Your clinic will confirm it here.' : 'New patient requests will appear here as soon as they are submitted.'}</p>{user.role === 'patient' && <Button onClick={() => navigateToPage('doctors')} className="mt-4 rounded-xl bg-[#246b4a] hover:bg-[#195739]">Find a doctor</Button>}</div>}
                 </CardContent>
               </Card>
             </>
