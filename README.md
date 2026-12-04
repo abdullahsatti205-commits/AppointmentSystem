@@ -21,7 +21,9 @@ Without Firebase credentials, the app runs in patient demo mode and saves clinic
 4. Restart the Vite server.
 5. Create patient accounts from the sign-in page. On the first receptionist sign-in, any missing doctor profiles are added to Firestore's `doctors` collection automatically.
 
-Only patient accounts can self-register when Firebase is configured. To provision a receptionist or doctor, create their Firebase Auth account, create `users/{uid}` in Firestore with `role: "receptionist"` or `role: "doctor"`, and for doctors set `doctorId` to one of `sarah-mitchell`, `james-wilson`, `emily-chen`, or `daniel-hayes`. This prevents users from granting themselves staff access.
+Only patient accounts can self-register when Firebase is configured. To provision staff with the included script, copy `.env.seed.example` to `.env.seed`, enter the Firebase Admin SDK credentials and staff account details, then run `npm run seed:staff`. This creates or updates the four doctor accounts and profiles and the receptionist profile. Existing staff passwords are reset to the values in `.env.seed`, so keep that file private and never commit it.
+
+Alternatively, create staff Firebase Auth accounts manually and add `users/{uid}` documents with `role: "receptionist"` or `role: "doctor"`. For doctors, set `doctorId` to one of `sarah-mitchell`, `james-wilson`, `emily-chen`, or `daniel-hayes`. This prevents users from granting themselves staff access.
 
 ## Appointment workflow
 

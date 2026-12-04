@@ -10,6 +10,13 @@ const accountTypes = [
   { id: 'receptionist', label: 'Receptionist', icon: UsersRound, detail: 'Coordinate clinic visits' },
 ]
 
+const doctorAccounts = [
+  { id: 'sarah-mitchell', name: 'Dr. Sarah Mitchell', email: 'sarah.mitchell@careflow.com' },
+  { id: 'james-wilson', name: 'Dr. James Wilson', email: 'james.wilson@careflow.com' },
+  { id: 'emily-chen', name: 'Dr. Emily Chen', email: 'emily.chen@careflow.com' },
+  { id: 'daniel-hayes', name: 'Dr. Daniel Hayes', email: 'daniel.hayes@careflow.com' },
+]
+
 export function LoginScreen({ onLogin, busy, error, onBack, onSignupChange, initialSignup = false, demoMode = false }) {
   const [role, setRole] = useState('patient')
   const [name, setName] = useState('')
@@ -17,15 +24,28 @@ export function LoginScreen({ onLogin, busy, error, onBack, onSignupChange, init
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [createAccount, setCreateAccount] = useState(initialSignup)
+  const [doctorId, setDoctorId] = useState(doctorAccounts[0].id)
 
   const chooseRole = (nextRole) => {
     setRole(nextRole)
     if (nextRole !== 'patient') setCreateAccount(false)
+    if (nextRole === 'doctor') {
+      const selectedDoctor = doctorAccounts.find((doctor) => doctor.id === doctorId) || doctorAccounts[0]
+      setEmail(selectedDoctor.email)
+    }
   }
 
   const submit = (event) => {
     event.preventDefault()
-    onLogin({ role, name, email: email.trim(), password, createAccount: createAccount && role === 'patient' })
+    const selectedDoctor = doctorAccounts.find((doctor) => doctor.id === doctorId)
+    onLogin({
+      role,
+      name,
+      email: role === 'doctor' ? selectedDoctor.email.trim() : email.trim(),
+      password,
+      doctorId: role === 'doctor' ? selectedDoctor.id : null,
+      createAccount: createAccount && role === 'patient',
+    })
   }
 
   return (
@@ -85,9 +105,36 @@ export function LoginScreen({ onLogin, busy, error, onBack, onSignupChange, init
                 <Input required value={name} onChange={(event) => setName(event.target.value)} className="mt-1.5 h-12 rounded-xl border-[#dce5de] bg-white px-4" placeholder="Enter your full name" autoComplete="name" />
               </label>
             )}
+            {role === 'doctor' && (
+              <label className="block text-sm font-semibold text-[#334139]">
+                Select doctor
+                <select
+                  value={doctorId}
+                  onChange={(event) => {
+                    const selectedDoctor = doctorAccounts.find((doctor) => doctor.id === event.target.value)
+                    setDoctorId(selectedDoctor.id)
+                    setEmail(selectedDoctor.email)
+                  }}
+                  className="mt-1.5 h-12 w-full rounded-xl border border-[#dce5de] bg-white px-4 text-[#334139] outline-none transition focus:border-[#39835a] focus:ring-2 focus:ring-[#39835a]/15"
+                >
+                  {doctorAccounts.map((doctor) => (
+                    <option key={doctor.id} value={doctor.id}>{doctor.name}</option>
+                  ))}
+                </select>
+              </label>
+            )}
             <label className="block text-sm font-semibold text-[#334139]">
               Email address
-              <Input required type="email" value={email} onChange={(event) => setEmail(event.target.value)} className="mt-1.5 h-12 rounded-xl border-[#dce5de] bg-white px-4" placeholder="you@example.com" autoComplete="email" />
+              <Input
+                required
+                type="email"
+                value={role === 'doctor' ? (doctorAccounts.find((doctor) => doctor.id === doctorId)?.email || '') : email}
+                onChange={(event) => setEmail(event.target.value)}
+                readOnly={role === 'doctor'}
+                className={`mt-1.5 h-12 rounded-xl border-[#dce5de] px-4 ${role === 'doctor' ? 'bg-[#edf3ef] text-[#5d7065]' : 'bg-white'}`}
+                placeholder="you@example.com"
+                autoComplete="email"
+              />
             </label>
             <label className="block text-sm font-semibold text-[#334139]">
               Password

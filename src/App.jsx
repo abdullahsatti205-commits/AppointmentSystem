@@ -177,7 +177,7 @@ function App() {
     return () => window.clearTimeout(timeout)
   }, [toast])
 
-  const handleLogin = async ({ role, name, email, password, createAccount }) => {
+  const handleLogin = async ({ role, name, email, password, doctorId: selectedDoctorId, createAccount }) => {
     authActionInProgress.current = true
     setBusy(true)
     setLoginError('')
@@ -201,6 +201,10 @@ function App() {
           : { role: 'patient', name: name.trim(), doctorId: null }
         if (!['patient', 'doctor', 'receptionist'].includes(profile.role)) throw new Error('This account has an invalid clinic role. Contact your administrator.')
         if (profile.role === 'doctor' && !profile.doctorId) throw new Error('This doctor account is missing its doctor profile assignment. Contact your clinic administrator.')
+        if (profile.role === 'doctor' && selectedDoctorId && profile.doctorId !== selectedDoctorId) {
+          await signOut(auth)
+          throw new Error('This account is not assigned to the selected doctor. Choose the correct doctor profile.')
+        }
         if (createAccount && currentProfile.exists() && profile.role !== 'patient') throw new Error('Only patient accounts can sign up publicly.')
         if (!createAccount && profile.role !== role) {
           await signOut(auth)

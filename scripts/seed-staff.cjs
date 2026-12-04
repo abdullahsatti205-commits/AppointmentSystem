@@ -5,7 +5,10 @@ const required = [
   'FIREBASE_PROJECT_ID',
   'FIREBASE_CLIENT_EMAIL',
   'FIREBASE_PRIVATE_KEY',
-  'DOCTOR_EMAIL',
+  'SARAH_EMAIL',
+  'JAMES_EMAIL',
+  'EMILY_EMAIL',
+  'DANIEL_EMAIL',
   'DOCTOR_PASSWORD',
   'RECEPTIONIST_EMAIL',
   'RECEPTIONIST_PASSWORD',
@@ -53,22 +56,52 @@ admin.initializeApp({
 const db = admin.firestore()
 const auth = admin.auth()
 
-const doctorProfile = {
-  id: process.env.DOCTOR_PROFILE_ID || 'sarah-mitchell',
-  name: process.env.DOCTOR_NAME || 'Dr. Sarah Mitchell',
-  specialty: 'Cardiology',
-  experience: '12 years experience',
-  focus: 'Heart health and preventive cardiology',
-  bio: 'Cardiology specialist profile for the CareFlow clinic.',
-  image:
-    'https://images.unsplash.com/photo-1559839734-2b71ea197ec2?auto=format&fit=crop&w=640&q=85',
-  color: 'sage',
-  schedule: {
-    days: [1, 2, 3, 4, 5],
-    start: '09:00',
-    end: '17:00',
+const doctorProfiles = [
+  {
+    id: 'sarah-mitchell',
+    name: 'Dr. Sarah Mitchell',
+    emailKey: 'SARAH_EMAIL',
+    specialty: 'Cardiology',
+    experience: '12 years experience',
+    focus: 'Heart health and preventive cardiology',
+    bio: 'Dr. Mitchell focuses on heart health, long-term prevention, and helping patients understand and manage cardiovascular symptoms.',
+    image: 'https://images.unsplash.com/photo-1559839734-2b71ea197ec2?auto=format&fit=crop&w=640&q=85',
+    color: 'sage',
   },
-}
+  {
+    id: 'james-wilson',
+    name: 'Dr. James Wilson',
+    emailKey: 'JAMES_EMAIL',
+    specialty: 'Neurology',
+    experience: '9 years experience',
+    focus: 'Neurological symptoms and migraine care',
+    bio: 'Dr. Wilson assesses neurological concerns, recurring headaches, and nerve-related symptoms with a practical, patient-first approach.',
+    image: 'https://images.unsplash.com/photo-1612349317150-e413f6a5b16d?auto=format&fit=crop&w=640&q=85',
+    color: 'blue',
+  },
+  {
+    id: 'emily-chen',
+    name: 'Dr. Emily Chen',
+    emailKey: 'EMILY_EMAIL',
+    specialty: 'Dermatology',
+    experience: '8 years experience',
+    focus: 'Skin, hair, and common skin conditions',
+    bio: 'Dr. Chen provides care for everyday skin concerns, rashes, acne, and ongoing skin conditions while helping patients build a suitable care plan.',
+    image: 'https://images.unsplash.com/photo-1594824476967-48c8b964273f?auto=format&fit=crop&w=640&q=85',
+    color: 'lavender',
+  },
+  {
+    id: 'daniel-hayes',
+    name: 'Dr. Daniel Hayes',
+    emailKey: 'DANIEL_EMAIL',
+    specialty: 'Orthopedics',
+    experience: '15 years experience',
+    focus: 'Joint, muscle, and mobility care',
+    bio: 'Dr. Hayes treats joint and muscle concerns, sports injuries, and mobility problems, with an emphasis on recovery and everyday movement.',
+    image: 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?auto=format&fit=crop&w=640&q=85',
+    color: 'sand',
+  },
+]
 
 async function ensureAuthUser(email, password, displayName) {
   let user
@@ -103,17 +136,9 @@ async function ensureAuthUser(email, password, displayName) {
 
 async function seedStaff() {
   const now = new Date().toISOString()
-
-  const doctorEmail = process.env.DOCTOR_EMAIL.trim().toLowerCase()
   const receptionistEmail = process.env.RECEPTIONIST_EMAIL
     .trim()
     .toLowerCase()
-
-  const doctorUser = await ensureAuthUser(
-    doctorEmail,
-    process.env.DOCTOR_PASSWORD,
-    process.env.DOCTOR_NAME || 'Dr. Sarah Mitchell'
-  )
 
   const receptionistUser = await ensureAuthUser(
     receptionistEmail,
@@ -121,27 +146,38 @@ async function seedStaff() {
     process.env.RECEPTIONIST_NAME || 'Clinic Receptionist'
   )
 
-  // Create or update doctor profile
-  await db.collection('doctors').doc(doctorProfile.id).set(
-    {
-      ...doctorProfile,
-      createdAt: now,
-      updatedAt: now,
-    },
-    { merge: true }
-  )
+  for (const profile of doctorProfiles) {
+    const doctorEmail = process.env[profile.emailKey].trim().toLowerCase()
+    const doctorUser = await ensureAuthUser(
+      doctorEmail,
+      process.env.DOCTOR_PASSWORD,
+      profile.name
+    )
 
-  // Create or update doctor user profile
-  await db.collection('users').doc(doctorUser.uid).set(
-    {
-      role: 'doctor',
-      name: process.env.DOCTOR_NAME || 'Dr. Sarah Mitchell',
-      doctorId: doctorProfile.id,
-      email: doctorEmail,
-      updatedAt: now,
-    },
-    { merge: true }
-  )
+    const { emailKey: _emailKey, ...doctorProfile } = profile
+    await db.collection('doctors').doc(profile.id).set(
+      {
+        ...doctorProfile,
+        schedule: null,
+        createdAt: now,
+        updatedAt: now,
+      },
+      { merge: true }
+    )
+
+    await db.collection('users').doc(doctorUser.uid).set(
+      {
+        role: 'doctor',
+        name: profile.name,
+        doctorId: profile.id,
+        email: doctorEmail,
+        updatedAt: now,
+      },
+      { merge: true }
+    )
+
+    console.log(`Prepared doctor login: ${profile.name} - ${doctorEmail}`)
+  }
 
   // Create or update receptionist user profile
   await db.collection('users').doc(receptionistUser.uid).set(
@@ -155,7 +191,7 @@ async function seedStaff() {
   )
 
   console.log('\nCareFlow staff accounts are ready!')
-  console.log(`Doctor login: ${doctorEmail}`)
+  console.log('Doctor logins use DOCTOR_PASSWORD.')
   console.log(`Receptionist login: ${receptionistEmail}`)
   console.log('Use the passwords entered in .env.seed.')
   console.log('Do not share your .env.seed file.')
